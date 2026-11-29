@@ -196,23 +196,55 @@ def sidebar(pred: pd.DataFrame, demo: bool, houses_only=None):
     return models, int(house), float(price)
 
 
+def _registered(user) -> bool:
+    return bool(user and user.get("name") and user.get("house") is not None)
+
+
 def my_bill() -> float:
-    """Kullanıcının girdiği aylık fatura (TL); 0 = girilmemiş. Hesaba kayıtlıysa oradan başlar."""
+    """Kullanıcının girdiği aylık fatura (TL); 0 = girilmemiş. Hesapta (misafirde oturumda) saklanır."""
     if "my_bill" not in st.session_state:
         from panel import auth
-        st.session_state["my_bill"] = float((auth.current() or {}).get("bill") or 0.0)
+        user = auth.current() or {}
+        b = user.get("bill") if _registered(user) else auth.get_prefs(st.session_state.get("token")).get("bill")
+        st.session_state["my_bill"] = float(b or 0.0)
     return float(st.session_state["my_bill"])
 
 
+def save_bill(b: float):
+    from panel import auth
+    st.session_state["my_bill"] = float(b)
+    user = auth.current() or {}
+    if _registered(user):
+        auth.set_bill(user["name"], b)
+        st.session_state["user"]["bill"] = b or None
+    else:
+        auth.set_prefs(st.session_state.get("token"), bill=float(b))
+
+
 def my_extras() -> dict:
-    """'Evimdeki diğer cihazlar': {ad: (W, günde saat)}. Hesapta kayıtlıysa oradan, yoksa başlangıç listesi."""
+    """'Evimdeki diğer cihazlar': {ad: (W, günde saat)}. Hesapta (misafirde oturumda) saklanır; yoksa başlangıç listesi."""
     if "my_extras" not in st.session_state:
         from panel import allocation, auth
         user = auth.current() or {}
-        saved = auth.get_extras(user["name"]) if user.get("house") is not None and user.get("name") else None
+        if _registered(user):
+            saved = auth.get_extras(user["name"])
+        else:
+            raw = auth.get_prefs(st.session_state.get("token")).get("extras")
+            saved = {k: (float(v[0]), float(v[1])) for k, v in raw.items()} if raw is not None else None
         st.session_state["my_extras"] = saved if saved is not None else {
             k[:1].upper() + k[1:]: v for k, v in allocation.DEFAULT_EXTRA_DEVICES.items()}
     return dict(st.session_state["my_extras"])
+
+
+def save_extras(extras: dict):
+    """Ek cihazları hemen kaydeder (düğmeye basmaya gerek yok; F5'te kaybolmaz)."""
+    from panel import auth
+    st.session_state["my_extras"] = dict(extras)
+    user = auth.current() or {}
+    if _registered(user):
+        auth.set_extras(user["name"], extras)
+    else:
+        auth.set_prefs(st.session_state.get("token"), extras={k: [float(w), float(h)] for k, (w, h) in extras.items()})
 
 
 def my_split(model: str, house: int, price: float):

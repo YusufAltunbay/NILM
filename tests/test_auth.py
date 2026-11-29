@@ -63,3 +63,12 @@ def test_extras_saved(tmp_path):
     assert auth.get_extras("ali", db=db) is None
     auth.set_extras("ali", {"Aydınlatma": (150, 5), "Klima": (1200, 2.5)}, db=db)
     assert auth.get_extras("ali", db=db) == {"Aydınlatma": (150.0, 5.0), "Klima": (1200.0, 2.5)}
+
+
+def test_guest_prefs_survive(tmp_path):
+    db = tmp_path / "u.db"
+    tok = auth.new_session(None, db=db)
+    assert auth.get_prefs(tok, db=db) == {}
+    auth.set_prefs(tok, db=db, bill=900.0)
+    auth.set_prefs(tok, db=db, extras={"Klima": [1200, 3]})
+    assert auth.get_prefs(tok, db=db) == {"bill": 900.0, "extras": {"Klima": [1200, 3]}}

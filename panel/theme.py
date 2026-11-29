@@ -269,17 +269,28 @@ img[data-testid="stSidebarLogo"] {{ height: 54px !important; width: auto !import
 .callout {{ animation: nl-rise .45s cubic-bezier(.2,.8,.2,1) .1s both; }}
 [data-testid="InputInstructions"] {{ display: none !important; }}
 
-.xlist {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: 16px; padding: 14px 16px; box-shadow: {SHADOW}; }}
-.xlist .xh {{ color: {MUTED}; font-size: .8rem; margin-bottom: 6px; }}
-.xr {{ display: grid; grid-template-columns: 14px minmax(90px, 1.1fr) 1.4fr auto; align-items: center; gap: 10px; padding: 8px 0;
-       border-top: 1px solid {LINE}; animation: nl-rise .45s cubic-bezier(.2,.8,.2,1) both; }}
-.xr .dot {{ width: 10px; height: 10px; border-radius: 3px; }}
-.xr .xn {{ color: {INK}; font-weight: 600; font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
-.xr.und .xn {{ color: {MUTED}; font-style: italic; font-weight: 500; }}
-.xr .xb {{ height: 8px; border-radius: 6px; background: {GLASS}; overflow: hidden; }}
-.xr .xb i {{ display: block; height: 100%; border-radius: 6px; transform-origin: left; animation: nl-grow .6s cubic-bezier(.2,.8,.2,1) .15s both; }}
-.xr .xv {{ text-align: right; line-height: 1.1; }} .xr .xv b {{ color: {INK}; font-family: {DISPLAY}; font-size: 1.02rem; display: block; }}
-.xr .xv small {{ color: {MUTED}; font-size: .74rem; }}
+/* ---- Evimdeki diğer cihazlar: satır kartları ---- */
+.xhead {{ display: grid; grid-template-columns: 1.5fr .95fr 1.9fr 1.5fr .3fr; gap: 12px; padding: 0 18px; margin: .6rem 0 .2rem 0;
+         color: {MUTED}; font-size: .78rem; }}
+[class*="st-key-xrow_"] {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: 16px; padding: 8px 14px 8px 18px !important;
+         box-shadow: {SHADOW}; transition: border-color .2s, transform .2s; animation: nl-rise .4s cubic-bezier(.2,.8,.2,1) both; }}
+[class*="st-key-xrow_"]:hover {{ border-color: rgba(18,181,166,.55); transform: translateY(-1px); }}
+[class*="st-key-xrow_"] [data-testid="stSlider"] {{ padding-top: 6px; }}
+.xname {{ display: grid; grid-template-columns: 12px 1fr; column-gap: 10px; align-items: center; }}
+.xname i {{ width: 12px; height: 12px; border-radius: 4px; grid-row: span 2; }}
+.xname b {{ color: {INK}; font-family: {DISPLAY}; font-size: 1.02rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.xname small {{ color: {MUTED}; font-size: .74rem; }}
+.xpay {{ display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: center; }}
+.xpay .xb {{ grid-row: span 2; height: 8px; border-radius: 6px; background: {GLASS}; overflow: hidden; }}
+.xpay .xb i {{ display: block; height: 100%; border-radius: 6px; transform-origin: left; animation: nl-grow .6s cubic-bezier(.2,.8,.2,1) .1s both; }}
+.xpay b {{ color: {INK}; font-family: {DISPLAY}; font-size: 1.05rem; text-align: right; }}
+.xpay small {{ color: {MUTED}; font-size: .72rem; text-align: right; }}
+.xund {{ display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 12px 18px; margin-top: .3rem;
+        border: 1px dashed {LINE}; border-radius: 16px; color: {MUTED}; }}
+.xund span {{ display: inline-flex; align-items: center; gap: 10px; font-style: italic; color: {SOFT}; }}
+.xund span i {{ width: 12px; height: 12px; border-radius: 4px; background: #A8B3C4; display: inline-block; }}
+.xund small {{ font-size: .78rem; }} .xund b {{ color: {INK}; font-family: {DISPLAY}; font-size: 1.05rem; }}
+@media (max-width: 900px) {{ .xhead {{ display: none; }} }}
 .pg-note {{ color: {MUTED}; font-size: .86rem; margin: -.3rem 0 .9rem 2px; }}
 .pg-note::before {{ content: "i"; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-right: 7px;
         border-radius: 50%; border: 1px solid {MUTED}; font-size: .68rem; font-weight: 700; font-style: italic; vertical-align: 1px; }}
@@ -601,19 +612,6 @@ def ledger(bill: pd.DataFrame):
     st.markdown(f"""
 <table class="ledger"><thead><tr><th>Cihaz</th><th>Fatura payı</th><th>Gerçek tüketim (kWh)</th><th>Gerçek (TL)</th><th>Tahmin (TL)</th><th>Mutlak hata (TL)</th></tr></thead>
 <tbody>{rows}</tbody><tfoot>{foot}</tfoot></table>""", unsafe_allow_html=True)
-
-
-def extras_list(kwh: dict, price: float):
-    """Ek cihazların tahmini payları: renkli satırlar, TL ve kWh, oransal çubuk."""
-    total = max(sum(kwh.values()), 1e-9)
-    rows = ""
-    for k, (a, v) in enumerate(kwh.items()):
-        share = v / total * 100
-        rows += (f'<div class="xr{" und" if a == UNDEFINED_KEY else ""}" style="animation-delay:{.05 * k:.2f}s">'
-                 f'<span class="dot" style="background:{color(a)}"></span><span class="xn">{html.escape(tr(a))}</span>'
-                 f'<span class="xb"><i style="width:{max(1.5, share):.1f}%;background:{color(a)}"></i></span>'
-                 f'<span class="xv"><b>{v * price:,.0f} TL</b><small>{v:,.1f} kWh</small></span></div>')
-    st.markdown(f'<div class="xlist"><div class="xh">Aylık tahmini pay</div>{rows}</div>', unsafe_allow_html=True)
 
 
 def share_table(tl: pd.Series, kwh: pd.Series):

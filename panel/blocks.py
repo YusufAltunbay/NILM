@@ -1,5 +1,8 @@
 """İki sayfada ortak kullanılan arayüz blokları."""
+import html
+
 import numpy as np
+
 import pandas as pd
 import streamlit as st
 
@@ -107,16 +110,10 @@ def compare_view(wfull: pd.DataFrame, dev: str, models, start, end, price: float
 
 
 def _save_bill(key: str):
-    from panel import auth
+    from panel import data
     b = float(st.session_state.get(key, 0.0))
-    st.session_state["my_bill"] = b
-    user = auth.current() or {}
-    if user.get("name") and user.get("house") is not None:  # misafir değilse hesaba kaydet
-        auth.set_bill(user["name"], b)
-        st.session_state["user"]["bill"] = b or None
-        st.toast(f"Faturan kaydedildi: {b:,.0f} TL" if b else "Fatura kaldırıldı, örnek ev gösteriliyor", icon=":material/check_circle:")
-    else:
-        st.toast(f"Hesaplar {b:,.0f} TL faturaya göre" if b else "Örnek evin faturası gösteriliyor", icon=":material/check_circle:")
+    data.save_bill(b)
+    st.toast(f"Faturan kaydedildi: {b:,.0f} TL" if b else "Fatura kaldırıldı, örnek ev gösteriliyor", icon=":material/check_circle:")
 
 
 def bill_form(key: str):
@@ -129,3 +126,127 @@ def bill_form(key: str):
         f1.number_input("Aylık elektrik faturan (TL)", 0.0, 100000.0, step=50.0, key=k,
                         help="Faturandaki toplam tutar. 0 bırakırsan örnek evin ölçümü gösterilir. Enter ya da Uygula.")
         f2.form_submit_button("Uygula", type="primary", icon=":material/bolt:", on_click=_save_bill, args=(k,), width="stretch")
+
+
+# ---- Evimdeki diğer cihazlar: modern cihaz listesi (anında kaydedilir) ----
+# Hızlı ekleme için tipik değerler (W, günde saat). VARSAYIM; kullanıcı her satırda değiştirebilir.
+COMMON_DEVICES = {
+    "Klima": (1200.0, 3.0), "Çay makinesi": (1500.0, 1.0), "Elektrikli fırın": (2000.0, 0.5),
+    "Saç kurutma makinesi": (1800.0, 0.2), "Elektrikli süpürge": (1400.0, 0.3), "Modem": (12.0, 24.0),
+    "Kombi": (120.0, 8.0), "Su sebili": (500.0, 2.0), "Elektrikli ısıtıcı": (2000.0, 2.0),
+    "Kurutma makinesi": (2500.0, 0.5), "Oyun konsolu": (150.0, 2.0), "Derin dondurucu": (150.0, 8.0),
+}
+
+
+def _slug(name: str) -> str:
+    import zlib
+    return format(zlib.crc32(name.encode()), "x")
+
+
+def _x_update(name: str):
+    from panel import data
+    ex = data.my_extras()
+    k = _slug(name)
+    ex[name] = (float(st.session_state.get(f"xw_{k}", ex[name][0]) or 0), float(st.session_state.get(f"xh_{k}", ex[name][1]) or 0))
+    data.save_extras(ex)
+
+
+def _x_delete(name: str):
+    from panel import data
+    ex = data.my_extras()
+    ex.pop(name, None)
+    k = _slug(name)
+    for key in (f"xw_{k}", f"xh_{k}"):
+        st.session_state.pop(key, None)
+    data.save_extras(ex)
+    st.toast(f"{name} kaldırıldı", icon=":material/delete:")
+
+
+def _x_add(name: str, w: float, h: float):
+    from panel import data
+    name = (name or "").strip()
+    if not name:
+        st.toast("Cihaz adı boş olamaz", icon=":material/error:")
+        return
+    name = name[:1].upper() + name[1:]
+    ex = data.my_extras()
+    if name in ex:
+        st.toast(f"{name} zaten listede", icon=":material/info:")
+        return
+    ex[name] = (float(w), float(h))
+    data.save_extras(ex)
+    st.toast(f"{name} eklendi", icon=":material/add_task:")
+
+
+def _x_quick():
+    pick = st.session_state.get("x_quick")
+    if pick:
+        _x_add(pick, *COMMON_DEVICES[pick])
+    st.session_state["x_quick"] = None
+
+
+def _x_custom():
+    _x_add(st.session_state.get("x_new_name", ""), st.session_state.get("x_new_w", 100.0), st.session_state.get("x_new_h", 1.0))
+    st.session_state["x_new_name"] = ""
+
+
+def _x_reset():
+    from panel import allocation, data
+    for k in list(st.session_state):
+        if str(k).startswith(("xw_", "xh_")):
+            st.session_state.pop(k)
+    data.save_extras({k[:1].upper() + k[1:]: v for k, v in allocation.DEFAULT_EXTRA_DEVICES.items()})
+    st.toast("Başlangıç listesine dönüldü", icon=":material/restart_alt:")
+
+
+def extras_editor(other_tl: float, price: float):
+    """Kullanıcının ek cihazları: her satırda güç ve günlük süre; sayaçtaki 'diğer' enerji bunlara paylaştırılır
+    (allocation.py). Değişiklikler anında kaydedilir. -> {cihaz ya da theme.UNDEFINED_KEY: aylık kWh}."""
+    from panel import allocation, data
+    extras = data.my_extras()
+    alloc = allocation.allocate_other(other_tl / max(price, 1e-9), extras, days=30)
+    theme.register_extras(list(extras))
+    kwh = {(theme.UNDEFINED_KEY if k == allocation.UNDEFINED else k): v for k, v in alloc.kwh.items()}
+    total = max(sum(kwh.values()), 1e-9)
+
+    top1, top2, top3 = st.columns([3, 1.1, 1.3], vertical_alignment="center")
+    with top1:
+        if alloc.scaled:
+            theme.callout("Girdiğin güç ve süreler sayaçta kalan enerjiden fazla; paylar <b>orantılı küçültüldü</b>.")
+    with top2:
+        with st.popover("Cihaz ekle", icon=":material/add:", width="stretch"):
+            st.pills("Hızlı ekle (tipik değerlerle)", [n for n in COMMON_DEVICES if n not in extras], key="x_quick",
+                     selection_mode="single", on_change=_x_quick)
+            st.text_input("Ya da kendin yaz", key="x_new_name", placeholder="ör. Akvaryum")
+            n1, n2 = st.columns(2)
+            n1.number_input("Güç (W)", 0.0, 10000.0, 100.0, 10.0, key="x_new_w")
+            n2.number_input("Günde (saat)", 0.0, 24.0, 1.0, 0.25, key="x_new_h")
+            st.button("Ekle", on_click=_x_custom, type="primary", icon=":material/add:", width="stretch")
+    with top3:
+        st.button("Başlangıç listesi", on_click=_x_reset, icon=":material/restart_alt:", width="stretch")
+
+    st.markdown('<div class="xhead"><span>Cihaz</span><span>Güç (W)</span><span>Günde kullanım</span><span>Aylık tahmini pay</span><span></span></div>',
+                unsafe_allow_html=True)
+    for name, (w, h) in extras.items():
+        k = _slug(name)
+        st.session_state.setdefault(f"xw_{k}", float(w))
+        st.session_state.setdefault(f"xh_{k}", float(h))
+        v = kwh.get(name, 0.0)
+        with st.container(key=f"xrow_{k}"):
+            c0, c1, c2, c3, c4 = st.columns([1.5, 0.95, 1.9, 1.5, 0.3], vertical_alignment="center", gap="small")
+            c0.markdown(f'<div class="xname"><i style="background:{theme.color(name)}"></i><b>{html.escape(name)}</b>'
+                        f'<small>{w * h * 30 / 1000:,.1f} kWh beklenen</small></div>', unsafe_allow_html=True)
+            c1.number_input("Güç (W)", 0.0, 10000.0, step=10.0, key=f"xw_{k}", on_change=_x_update, args=(name,),
+                            label_visibility="collapsed", format="%.0f")
+            c2.slider("Günde (saat)", 0.0, 24.0, step=0.25, key=f"xh_{k}", on_change=_x_update, args=(name,),
+                      label_visibility="collapsed", format="%.2f sa")
+            c3.markdown(f'<div class="xpay"><span class="xb"><i style="width:{max(1.5, v / total * 100):.1f}%;background:{theme.color(name)}"></i></span>'
+                        f'<b>{v * price:,.0f} TL</b><small>{v:,.1f} kWh</small></div>', unsafe_allow_html=True)
+            c4.button("", key=f"xdel_{k}", icon=":material/delete:", on_click=_x_delete, args=(name,), type="tertiary",
+                      help=f"{name} cihazını kaldır")
+    und = kwh.get(theme.UNDEFINED_KEY, 0.0)
+    st.markdown(f'<div class="xund"><span><i></i>Tanımsız diğer</span><small>bekleme yükleri, listede olmayan cihazlar ve '
+                f'modelin ayıramadığı kısım</small><b>{und * price:,.0f} TL</b></div>', unsafe_allow_html=True)
+    if not extras:
+        st.caption("Listede cihaz yok; 'Cihaz ekle' ile ekleyebilirsin.")
+    return kwh

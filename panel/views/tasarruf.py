@@ -108,7 +108,10 @@ with t2:
                     + ("" if ok else f" Gerçekçi toplam potansiyel ayda {potential:,.0f} TL (%{potential / total_tl * 100:.0f}), hedef bunun üstünde."))
         st.button("Planı senaryoya uygula", on_click=apply_plan, args=(plan,), icon=":material/check:")
 
-theme.section("Öncelikli öneriler", "Kazancı en yüksek olandan başlar. Azaltma oranları tahminidir.")
+theme.section("Öncelikli öneriler", "Kazancı en yüksek olandan başlar. Azaltma oranları ve kullanım bilgileri tahminidir.")
+F1_MIN = 0.5   # modelin açık/kapalı ayrımı bundan zayıfsa kullanım sayısı gösterilmez (gürültü çevrim gibi görünür)
+_r = res[res["dataset"].str.contains(rf"house{house}\(") & (res["model"] == model)]
+f1_of = _r.groupby("appliance")["f1"].mean().to_dict()
 sug = savings.suggestions(m, other=other)
 if sug:
     best = sug[0]
@@ -116,7 +119,12 @@ if sug:
 cols = st.columns(len(sug)) if sug else []
 for n, (col, sg) in enumerate(zip(cols, sug), 1):
     a = sg["appliance"]
-    facts = insights.describe(data.usage_facts(house, model, a, price))
+    f1 = f1_of.get(a)
+    if f1 is not None and f1 < F1_MIN:
+        facts = [("Kullanım sayısı", "gösterilmiyor"), ("Neden", f"model bu cihazı zayıf ayırıyor (F1 {f1:.2f})")]
+    else:
+        facts = [(k + " (tahmini)" if k in ("Kullanım", "Çalışma çevrimi") else k, v)
+                 for k, v in insights.describe(data.usage_facts(house, model, a, price))]
     rows = [(k, v, False) for k, v in facts] + [("Faturadaki payı", f"%{sg['share']:.0f}", False)]
     with col:
         theme.cards([dict(color=theme.color(a), name=theme.tr(a), rank=n, first=n == 1, tag="önce bunu dene" if n == 1 else "",

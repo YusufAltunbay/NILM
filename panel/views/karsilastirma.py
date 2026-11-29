@@ -14,6 +14,8 @@ pred, res, demo = data.load()
 models, house, price = data.sidebar(pred, demo)
 
 theme.page_header("Model karşılaştırma", chips=[data.house_name(house), f"{len(models)} model"])
+theme.note("Resmi çalıştırma (seed 0). 3 seed ortalaması için PROJE.md §15.1. "
+           "Genel sıralama, dört ölçütteki sıraların ortalamasıdır; tek bir ölçütte daha iyi olan model genelde geride kalabilir.")
 if len(models) < 2:
     st.info("Karşılaştırma için sol panelden en az iki model seçin.")
     st.stop()

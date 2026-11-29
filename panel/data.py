@@ -204,6 +204,17 @@ def my_bill() -> float:
     return float(st.session_state["my_bill"])
 
 
+def my_extras() -> dict:
+    """'Evimdeki diğer cihazlar': {ad: (W, günde saat)}. Hesapta kayıtlıysa oradan, yoksa başlangıç listesi."""
+    if "my_extras" not in st.session_state:
+        from panel import allocation, auth
+        user = auth.current() or {}
+        saved = auth.get_extras(user["name"]) if user.get("house") is not None and user.get("name") else None
+        st.session_state["my_extras"] = saved if saved is not None else {
+            k[:1].upper() + k[1:]: v for k, v in allocation.DEFAULT_EXTRA_DEVICES.items()}
+    return dict(st.session_state["my_extras"])
+
+
 def my_split(model: str, house: int, price: float):
     """Kullanıcının faturası cihazlara: payları seçili modelin örnek evdeki ayrımından alır.
     -> (cihazlar: kWh, TL; diğer TL) ya da fatura girilmemişse None."""
@@ -216,6 +227,29 @@ def my_split(model: str, house: int, price: float):
         return None
     m = savings.monthly(bill).drop(index="other", errors="ignore")
     return savings.fit_to_bill(m, float(bill["Gerçek (TL)"].sum()), b, price)
+
+
+@st.cache_resource
+def warm():
+    """Sunucu açılınca sık kullanılan tabloları arka planda bir kez hazırlar; ilk sayfa geçişleri hızlanır."""
+    import threading
+
+    def job():
+        try:
+            pred = load()[0]
+            models = tuple(model_order(pred["model"].unique()))
+            for h in sorted(int(x) for x in pred["house"].unique()):
+                for m in models:
+                    _bill(m, h, round(float(config.TL_PER_KWH), 6), True, True)
+                    _bill(m, h, round(float(config.TL_PER_KWH), 6), False, True)
+                for a in sorted(pred["appliance"].unique()):
+                    _minimap(h, a, models)
+                    for hrs in (6.0, 24.0):
+                        _busiest(h, a, models, hrs)
+        except Exception:
+            pass   # ısıtma isteğe bağlı; hata olursa sayfalar zaten kendisi hesaplar
+    threading.Thread(target=job, daemon=True).start()
+    return True
 
 
 def one_model(models, key: str) -> str:
@@ -246,7 +280,9 @@ def wide(pred, house: int, appliance: str, models) -> pd.DataFrame:
 @st.cache_resource(max_entries=16)
 def _minimap(house: int, appliance: str, models: tuple) -> pd.DataFrame:
     w = _wide(house, appliance, models)
-    return w.set_index("timestamp")["Gerçek"].resample("10min").mean().reset_index()
+    span_min = max(1.0, (w["timestamp"].max() - w["timestamp"].min()) / pd.Timedelta(minutes=1))
+    step = max(10, int(np.ceil(span_min / 1200 / 10) * 10))   # en fazla ~1200 nokta: tarayıcıda hızlı çizilir
+    return w.set_index("timestamp")["Gerçek"].resample(f"{step}min").mean().reset_index()
 
 
 def minimap(house, appliance, models):

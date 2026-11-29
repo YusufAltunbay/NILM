@@ -79,3 +79,12 @@ def test_bill_with_other_adds_up_to_meter():
     assert abs(b["Gerçek (TL)"].sum() - meter) < 1e-9 and abs(b["Tahmin (TL)"].sum() - meter) < 1e-9
     m = data.to_month(b)
     assert np.allclose(m["Gün"], 30.0)
+
+
+def test_extras_order_and_colors():
+    from panel import theme
+    theme.register_extras(["Klima", "Aydınlatma"])
+    got = theme.ordered(["other", theme.UNDEFINED_KEY, "Aydınlatma", "kettle", "Klima", "fridge"])
+    assert got == ["fridge", "kettle", "Klima", "Aydınlatma", theme.UNDEFINED_KEY, "other"]
+    assert theme.color("Klima") == theme.EXTRA_COLORS[0] and theme.tr(theme.UNDEFINED_KEY) == "Tanımsız diğer"
+    theme.register_extras([])

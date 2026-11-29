@@ -55,3 +55,11 @@ def test_sessions_survive_and_end(tmp_path):
     auth.end_session(tok, db=db)
     assert auth.from_session(tok, db=db) is None
     assert auth.from_session("yok", db=db) is None
+
+
+def test_extras_saved(tmp_path):
+    db = tmp_path / "u.db"
+    auth.create_user("ali", "parola1", 2, db=db)
+    assert auth.get_extras("ali", db=db) is None
+    auth.set_extras("ali", {"Aydınlatma": (150, 5), "Klima": (1200, 2.5)}, db=db)
+    assert auth.get_extras("ali", db=db) == {"Aydınlatma": (150.0, 5.0), "Klima": (1200.0, 2.5)}

@@ -72,19 +72,41 @@ def demoji(appliance: str) -> str:
     return f"{EMOJI.get(appliance, chr(0x2B1C))} {tr(appliance)}"
 
 
+# Kullanıcının eklediği cihazlar ("Evimdeki diğer cihazlar"): ad -> renk, eklenme sırasıyla.
+EXTRA_COLORS = ["#A3E635", "#38BDF8", "#E8B36B", "#C084FC", "#F87171", "#86EFAC", "#93C5FD", "#FDBA74"]
+UNDEFINED_KEY = "undefined"
+_EXTRA: dict = {}
+
+
+def register_extras(names):
+    """Ek cihazlara sabit renk verir; 'tanımsız diğer' her zaman en sonda ve gri."""
+    _EXTRA.clear()
+    for i, n in enumerate(names):
+        _EXTRA[n] = EXTRA_COLORS[i % len(EXTRA_COLORS)]
+    _EXTRA[UNDEFINED_KEY] = APPLIANCES["other"][1]
+
+
 def tr(appliance: str) -> str:
-    return APPLIANCES.get(appliance, (appliance.capitalize(), ""))[0]
+    if appliance == UNDEFINED_KEY:
+        return "Tanımsız diğer"
+    return APPLIANCES.get(appliance, (appliance[:1].upper() + appliance[1:], ""))[0]
 
 
 def ordered(appliances):
-    """Bilinen cihazlar tanımlı sırayla, yeni gelenler (veride olup burada tanımsız) alfabetik sırayla sonda."""
+    """Bilinen cihazlar tanımlı sırayla, sonra kullanıcının ek cihazları, sonra 'Diğer'; veride olup
+    hiçbir yerde tanımsız olanlar alfabetik sırayla en sonda."""
     present = set(appliances)
-    return [a for a in APPLIANCES if a in present] + sorted(a for a in present if a not in APPLIANCES)
+    known = [a for a in APPLIANCES if a in present and a != "other"]
+    extra = [a for a in _EXTRA if a in present]
+    tail = ["other"] if "other" in present else []
+    return known + extra + tail + sorted(a for a in present if a not in APPLIANCES and a not in _EXTRA)
 
 
 def color(appliance: str) -> str:
     if appliance in APPLIANCES:
         return APPLIANCES[appliance][1]
+    if appliance in _EXTRA:
+        return _EXTRA[appliance]
     return _FALLBACK[zlib.crc32(appliance.encode()) % len(_FALLBACK)]
 
 
@@ -247,6 +269,20 @@ img[data-testid="stSidebarLogo"] {{ height: 54px !important; width: auto !import
 [data-testid="stVegaLiteChart"], [data-testid="stArrowVegaLiteChart"] {{ animation: nl-fade .5s ease both; }}
 .callout {{ animation: nl-rise .45s cubic-bezier(.2,.8,.2,1) .1s both; }}
 [data-testid="InputInstructions"] {{ display: none !important; }}
+.xlist {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: 16px; padding: 14px 16px; box-shadow: {SHADOW}; }}
+.xlist .xh {{ color: {MUTED}; font-size: .8rem; margin-bottom: 6px; }}
+.xr {{ display: grid; grid-template-columns: 14px minmax(90px, 1.1fr) 1.4fr auto; align-items: center; gap: 10px; padding: 8px 0;
+       border-top: 1px solid {LINE}; animation: nl-rise .45s cubic-bezier(.2,.8,.2,1) both; }}
+.xr .dot {{ width: 10px; height: 10px; border-radius: 3px; }}
+.xr .xn {{ color: {INK}; font-weight: 600; font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.xr.und .xn {{ color: {MUTED}; font-style: italic; font-weight: 500; }}
+.xr .xb {{ height: 8px; border-radius: 6px; background: {GLASS}; overflow: hidden; }}
+.xr .xb i {{ display: block; height: 100%; border-radius: 6px; transform-origin: left; animation: nl-grow .6s cubic-bezier(.2,.8,.2,1) .15s both; }}
+.xr .xv {{ text-align: right; line-height: 1.1; }} .xr .xv b {{ color: {INK}; font-family: {DISPLAY}; font-size: 1.02rem; display: block; }}
+.xr .xv small {{ color: {MUTED}; font-size: .74rem; }}
+.pg-note {{ color: {MUTED}; font-size: .86rem; margin: -.3rem 0 .9rem 2px; }}
+.pg-note::before {{ content: "i"; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-right: 7px;
+        border-radius: 50%; border: 1px solid {MUTED}; font-size: .68rem; font-weight: 700; font-style: italic; vertical-align: 1px; }}
 /* ---- aydınlık / karanlık düğmesi (sol panel) ---- */
 .nl-mode {{ display: flex; align-items: center; gap: 11px; cursor: pointer; user-select: none; margin: .2rem 0 .6rem 0; padding: 7px 10px;
            border-radius: 14px; border: 1px solid rgba(255,255,255,.10); background: rgba(255,255,255,.04); transition: background .2s, border-color .2s; }}
@@ -466,6 +502,11 @@ def page_header(title: str, sub: str = "", chips=(), demo: bool = False):
                 f'<div class="pg-bars" aria-hidden="true">{bars}</div></div>', unsafe_allow_html=True)
 
 
+def note(text: str):
+    """Sayfa başında tek satırlık sessiz bilgi notu."""
+    st.markdown(f'<div class="pg-note">{html.escape(text)}</div>', unsafe_allow_html=True)
+
+
 def mode_toggle():
     """Sol panelde aydınlık/karanlık düğmesi. Tıklama hareket betiğinde işlenir (sayfa geçiş animasyonuyla)."""
     light = MODE == "light"
@@ -562,13 +603,26 @@ def ledger(bill: pd.DataFrame):
 <tbody>{rows}</tbody><tfoot>{foot}</tfoot></table>""", unsafe_allow_html=True)
 
 
+def extras_list(kwh: dict, price: float):
+    """Ek cihazların tahmini payları: renkli satırlar, TL ve kWh, oransal çubuk."""
+    total = max(sum(kwh.values()), 1e-9)
+    rows = ""
+    for k, (a, v) in enumerate(kwh.items()):
+        share = v / total * 100
+        rows += (f'<div class="xr{" und" if a == UNDEFINED_KEY else ""}" style="animation-delay:{.05 * k:.2f}s">'
+                 f'<span class="dot" style="background:{color(a)}"></span><span class="xn">{html.escape(tr(a))}</span>'
+                 f'<span class="xb"><i style="width:{max(1.5, share):.1f}%;background:{color(a)}"></i></span>'
+                 f'<span class="xv"><b>{v * price:,.0f} TL</b><small>{v:,.1f} kWh</small></span></div>')
+    st.markdown(f'<div class="xlist"><div class="xh">Aylık tahmini pay</div>{rows}</div>', unsafe_allow_html=True)
+
+
 def share_table(tl: pd.Series, kwh: pd.Series):
     """Kullanıcının faturasının kalemleri (tahmini): cihaz, pay, kWh, TL."""
     total = max(float(tl.sum()), 1e-9)
     rows = ""
     for k, a in enumerate(tl.index):
         share = tl[a] / total * 100
-        rows += (f'<tr class="{"oth" if a == "other" else ""}" style="animation-delay:{.04 * k:.2f}s">'
+        rows += (f'<tr class="{"oth" if a in ("other", UNDEFINED_KEY) else ""}" style="animation-delay:{.04 * k:.2f}s">'
                  f'<td><span class="dot" style="background:{color(a)}"></span>{html.escape(tr(a))}</td>'
                  f'<td><span class="share" style="width:{max(2, int(share * 1.6))}px;background:{color(a)}"></span>%{share:.1f}</td>'
                  f'<td>{kwh[a]:,.1f}</td><td>{tl[a]:,.2f}</td></tr>')

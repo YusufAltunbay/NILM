@@ -141,9 +141,8 @@ def _css() -> str:
 {_FONTS}
 .stApp, [data-testid="stSidebar"] {{ font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; }}
 .stApp h1, .stApp h2, .stApp h3, .nilm-title, .num, .sec, .card .big, .sidecard .v, .card .rk {{ font-family: {DISPLAY} !important; }}
-.stApp {{ background: radial-gradient(1100px 520px at 80% -120px, rgba(18,181,166,{GLOW1}), rgba(18,181,166,0) 70%), radial-gradient(900px 600px at -10% 110%, rgba(47,128,237,{GLOW2}), rgba(47,128,237,0) 70%), {BG} !important; }}
-.stApp::before {{ content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: .5;
-        background-image: radial-gradient({DOTS} 1px, transparent 1px); background-size: 22px 22px; }}
+/* zemin: ışık lekeleri + ince nokta deseni (ayrı katman değil; tam ekran grafikler kenar çubuğunun altında kalmasın) */
+.stApp {{ background: radial-gradient(1100px 520px at 80% -120px, rgba(18,181,166,{GLOW1}), rgba(18,181,166,0) 70%), radial-gradient(900px 600px at -10% 110%, rgba(47,128,237,{GLOW2}), rgba(47,128,237,0) 70%), radial-gradient({DOTS} 1px, transparent 1px) 0 0 / 22px 22px, {BG} !important; background-attachment: fixed !important; }}
 .block-container {{ padding-top: 2.4rem; padding-bottom: 3rem; max-width: 1200px; }}
 header[data-testid="stHeader"] {{ background: transparent; }}
 .stDeployButton, [data-testid="stAppDeployButton"], [data-testid="stToolbarActions"], [data-testid="stMainMenu"], #MainMenu, footer {{ display: none !important; }}
@@ -185,7 +184,7 @@ table.ledger {{ width: 100%; border-collapse: collapse; background: {SURFACE}; b
 .demo-note {{ background: #2A2411; color: #FFD58A; font-size: .84rem; line-height: 1.45; padding: 9px 12px; border-radius: 6px; margin: 0 0 1rem 0; }}
 
 [data-testid="stVegaLiteChart"], [data-testid="stArrowVegaLiteChart"] {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: 8px; padding: 14px 10px 6px 10px; overflow: hidden; }}
-[data-testid="stDataFrame"] {{ border: 1px solid {LINE}; border-radius: 8px; overflow: hidden; }}
+[data-testid="stDataFrame"] {{ border-radius: 8px; }}  /* overflow: hidden YOK: araç çubuğu ve tam ekrandan çıkış düğmesi kesilirdi */
 img[data-testid="stSidebarLogo"] {{ height: 54px !important; width: auto !important; max-width: 100% !important; }}
 [data-testid="stSidebarHeader"] {{ height: auto !important; padding: 1.4rem 1rem .6rem 1.1rem !important; }}
 .callout {{ border-left: 3px solid #12B5A6; background: {SURFACE}; padding: 12px 18px; color: {SOFT}; margin: .9rem 0 .2rem 0; max-width: 84ch; line-height: 1.55; }}
@@ -254,7 +253,7 @@ img[data-testid="stSidebarLogo"] {{ height: 54px !important; width: auto !import
 [data-testid="stMain"] [data-testid="stButtonGroup"] button {{ border-radius: 10px !important; }}
 [data-testid="stMain"] [data-testid="stButtonGroup"] button[kind$="Active"] {{ background: rgba(18,181,166,.20) !important; border-color: #12B5A6 !important; color: {ACC} !important; }}
 [data-testid="stMain"] [data-baseweb="input"], [data-testid="stMain"] [data-testid="stNumberInputContainer"], [data-testid="stMain"] [data-baseweb="select"] > div {{ border-radius: 10px !important; }}
-[data-testid="stMain"] .block-container {{ position: relative; z-index: 1; }}
+
 /* ---- giriş animasyonları: sayfa açılınca bir kez, kısa ---- */
 @keyframes nl-rise {{ from {{ opacity: 0; transform: translateY(10px); }} to {{ opacity: 1; transform: none; }} }}
 @keyframes nl-fade {{ from {{ opacity: 0; }} to {{ opacity: 1; }} }}
@@ -269,6 +268,7 @@ img[data-testid="stSidebarLogo"] {{ height: 54px !important; width: auto !import
 [data-testid="stVegaLiteChart"], [data-testid="stArrowVegaLiteChart"] {{ animation: nl-fade .5s ease both; }}
 .callout {{ animation: nl-rise .45s cubic-bezier(.2,.8,.2,1) .1s both; }}
 [data-testid="InputInstructions"] {{ display: none !important; }}
+
 .xlist {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: 16px; padding: 14px 16px; box-shadow: {SHADOW}; }}
 .xlist .xh {{ color: {MUTED}; font-size: .8rem; margin-bottom: 6px; }}
 .xr {{ display: grid; grid-template-columns: 14px minmax(90px, 1.1fr) 1.4fr auto; align-items: center; gap: 10px; padding: 8px 0;

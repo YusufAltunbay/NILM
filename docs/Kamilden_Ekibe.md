@@ -8,7 +8,7 @@ NE VAR
   * Zaman serisi: gerçek güç ve 4 modelin tahmini aynı grafikte, pencere seçimli.
   * Model karşılaştırma: genel sıralama, ölçüt karnesi, cihaz cihaz ölçütler (results.csv'den). Sayfada not: resmi çalıştırma (seed 0), 3 seed ortalaması PROJE.md §15.1; genel sıralama dört ölçütteki sıraların ortalaması.
   * Evimdeki diğer cihazlar (Fatura dağılımı, "Benim faturam" görünümü): kullanıcı ek cihazlarını (ad, W, günde saat) tabloya yazar; sayaçta 5 cihaz dışında kalan enerji `panel/allocation.py` ile bunlara paylaştırılır, kalan "Tanımsız diğer" olur. Etiket: tahmini dağılım (ölçüm değil). Değerler sayaçta kalandan fazlaysa paylar orantılı küçültülür ve kullanıcıya söylenir. Seçimler hesaba kaydedilir.
-  * Tasarruf: kullanıcı kendi faturasını girer, cihaz payları örnek evden ölçeklenir, senaryo ve hedef planı. Modelin F1'i 0.5'in altında olan cihazlarda (ör. bulaşık makinesi) kullanım/çevrim sayısı gösterilmez; diğerlerinde "tahmini" etiketi var.
+  * Tasarruf: kullanıcı kendi faturasını girer, cihaz payları örnek evden ölçeklenir, senaryo ve hedef planı. Modelin F1'i 0.5'in altında olan cihazlarda (ör. bulaşık makinesi) kullanım/çevrim sayısı gösterilmez; diğerlerinde "tahmini" etiketi var. Hedef yüzdesi, hazır senaryolar, kaydırıcılar ve "Senaryoya ekle" düğmeleri birbirine bağlı: biri değişince diğerleri ve grafikler aynı anda güncellenir.
   * Görülmeyen ev: yalnızca ev 2. Bu sayfa model değerlendirmesi için; yalnızca misafir girişinde görünür.
 * Görünüm: sol panelin üstündeki düğmeyle aydınlık / karanlık (seçim tarayıcıda saklanır).
 * Model adları: Ortalama modeli, Eşik modeli, seq2point (CNN), BERT4NILM (Transformer).

@@ -39,9 +39,22 @@ for a in apps:
     st.session_state.setdefault(K(a), 0)
 
 
+def _saved_pct() -> float:
+    """Kaydırıcılardaki senaryonun tüm faturaya oranı (%)."""
+    sc = savings.scenario(m, {a: st.session_state[K(a)] for a in apps})
+    tot = float(m["TL"].sum()) + other
+    return float(sc["Tasarruf TL"].sum()) / tot * 100 if tot else 0.0
+
+
+def _manual():
+    """Kaydırıcı elle değişince seçili hazır senaryo artık geçerli değil."""
+    st.session_state["ts_preset"] = None
+
+
 def set_all(pct: int):
     for a in apps:
         st.session_state[K(a)] = pct
+    st.session_state["ts_preset"] = None
 
 
 def apply_preset():
@@ -49,26 +62,58 @@ def apply_preset():
     if p:
         for a, pct in savings.preset_cuts(apps, p).items():
             st.session_state[K(a)] = pct
+        st.toast(f"{p} senaryo: faturada %{_saved_pct():.1f} düşüş", icon=":material/tune:")
 
 
 def add_one(a, pct):
     st.session_state[K(a)] = pct
+    st.session_state["ts_preset"] = None
+    st.toast(f"{theme.tr(a)} %{pct} senaryoya eklendi: faturada toplam %{_saved_pct():.1f} düşüş", icon=":material/add_task:")
 
 
-def apply_plan(plan):
+def apply_target():
+    """Hedef değişince plan doğrudan senaryoya uygulanır (kaydırıcılar, grafikler ve öneriler birlikte güncellenir)."""
+    target = int(st.session_state.get("ts_target", 10))
+    plan, ok, _ = savings.plan_for_target(m, target, other)
     for a in apps:
         st.session_state[K(a)] = plan.get(a, 0)
+    st.session_state["ts_preset"] = None
+    got = _saved_pct()
+    st.toast(f"Hedef %{target}: plan senaryoya uygulandı (%{got:.1f} düşüş)" if ok else
+             f"Hedef %{target} gerçekçi sınırların üstünde; ulaşılabilen en yüksek plan uygulandı (%{got:.1f})",
+             icon=":material/flag:")
 
 
-@st.fragment
-def scenario_view():
+# ---- 1. hedef: kullanıcı önce ne kadar düşürmek istediğini söyler, plan aşağıdaki senaryoya işlenir
+theme.section("Hedefe göre plan", "Hedefi değiştirince plan aşağıdaki senaryoya hemen uygulanır.")
+t1, t2 = st.columns([1, 2], vertical_alignment="bottom")
+with t1:
+    target = st.number_input("Faturayı yüzde kaç düşürmek istiyorsun?", 1, 50, 10, step=1, key="ts_target", on_change=apply_target)
+plan, ok, potential = savings.plan_for_target(m, target, other)
+total_tl = m["TL"].sum() + other
+now_pct = _saved_pct()
+applied = all(st.session_state[K(a)] == plan.get(a, 0) for a in apps)
+with t2:
+    if plan:
+        txt = ", ".join(f"{theme.tr(a)} %{p}" for a, p in plan.items())
+        done = savings.scenario(m, plan)["Tasarruf TL"].sum()
+        st.markdown(f"**Plan:** {txt}. Aylık yaklaşık **{done:,.2f} TL** tasarruf."
+                    + ("" if ok else f" Gerçekçi toplam potansiyel ayda {potential:,.0f} TL (%{potential / total_tl * 100:.0f}), hedef bunun üstünde."))
+        if applied:
+            st.caption(f"Senaryoda uygulanıyor: faturada %{now_pct:.1f} düşüş.")
+        else:
+            st.button(f"Planı senaryoya uygula (şu an %{now_pct:.1f})", on_click=apply_target, icon=":material/check:")
+
+
+def scenario_view():   # parça (fragment) değil: hedef, senaryo ve öneriler aynı çalıştırmada birlikte güncellensin
     left, right = st.columns([0.9, 1.9], gap="large")
     with left:
         theme.section("Senaryo")
         st.segmented_control("Hazır senaryo", list(savings.PRESETS), key="ts_preset", on_change=apply_preset,
                              label_visibility="collapsed")
         for a in theme.ordered(apps):
-            st.slider(theme.demoji(a), 0, savings.MAX_CUT, step=savings.STEP, key=K(a), format="%d%%", help=f"Bu cihaz için gerçekçi azaltma: %{savings.tip_range(a)[0]}-{savings.tip_range(a)[1]}")
+            st.slider(theme.demoji(a), 0, savings.MAX_CUT, step=savings.STEP, key=K(a), format="%d%%", on_change=_manual,
+                      help=f"Bu cihaz için gerçekçi azaltma: %{savings.tip_range(a)[0]}-{savings.tip_range(a)[1]}")
         st.button("Sıfırla", on_click=set_all, args=(0,), icon=":material/restart_alt:")
     cuts = {a: st.session_state[K(a)] for a in apps}
     sc = savings.scenario(m, cuts)
@@ -93,20 +138,6 @@ def scenario_view():
 
 
 scenario_view()
-
-theme.section("Hedefe göre plan")
-t1, t2 = st.columns([1, 2], vertical_alignment="bottom")
-with t1:
-    target = st.number_input("Faturayı yüzde kaç düşürmek istiyorsun?", 1, 50, 10, step=1, key="ts_target")
-plan, ok, potential = savings.plan_for_target(m, target, other)
-total_tl = m["TL"].sum() + other
-with t2:
-    if plan:
-        txt = ", ".join(f"{theme.tr(a)} %{p}" for a, p in plan.items())
-        done = savings.scenario(m, plan)["Tasarruf TL"].sum()
-        st.markdown(f"**Plan:** {txt}. Aylık yaklaşık **{done:,.2f} TL** tasarruf."
-                    + ("" if ok else f" Gerçekçi toplam potansiyel ayda {potential:,.0f} TL (%{potential / total_tl * 100:.0f}), hedef bunun üstünde."))
-        st.button("Planı senaryoya uygula", on_click=apply_plan, args=(plan,), icon=":material/check:")
 
 theme.section("Öncelikli öneriler", "Kazancı en yüksek olandan başlar. Azaltma oranları ve kullanım bilgileri tahminidir.")
 F1_MIN = 0.5   # modelin açık/kapalı ayrımı bundan zayıfsa kullanım sayısı gösterilmez (gürültü çevrim gibi görünür)

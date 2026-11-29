@@ -52,7 +52,8 @@ if mode == MINE:
     kwh = pd.concat([dev["kWh"], pd.Series(ext_kwh)])
     tl, kwh = tl[theme.ordered(tl.index)], kwh[theme.ordered(kwh.index)]
 
-    theme.section("Dağılım")
+    theme.section("Dağılım", f"Toplam senin faturan; {len(dev)} cihazın tutarı modelden gelir. Eklediğin cihazlar yalnızca "
+                             f"kalan {other:,.0f} TL'yi paylaşır (ayrıntı aşağıda).")
     view = st.segmented_control("Görünüm", ["Halka", "Şerit", "Dikey şerit", "Çubuk"], default="Halka", key="view_mine",
                                 label_visibility="collapsed") or "Halka"
     if view == "Halka":   # halka solda, kalemler sağda
@@ -68,6 +69,20 @@ if mode == MINE:
         st.altair_chart(chart(pd.DataFrame({"Tahmin (TL)": tl}), (("Senin faturan", "Tahmin (TL)"),)), width="stretch")
         theme.section("Fatura kalemleri")
         theme.share_table(tl, kwh)
+
+    # ---- 'Diğer' dilimi yakından: büyük grafikte küçük kalan değişiklikler burada görünür
+    if ext_kwh:
+        exp_tl = pd.Series({n: w * h * 30 / 1000 * price for n, (w, h) in data.my_extras().items()}, dtype=float)
+        ext_tl = pd.Series({k: v * price for k, v in ext_kwh.items()}, dtype=float)
+        ext_tl = ext_tl[theme.ordered(ext_tl.index)]
+        theme.section("Diğer cihazların payı",
+                      f"Eklediğin cihazlar {other:,.0f} TL'lik 'diğer' dilimini paylaşır. Açık çubuk girdiğin güç ve süreyle "
+                      "beklenen tutar, dolu çubuk faturaya yansıyan.")
+        if exp_tl.sum() > other + 1e-6:
+            theme.callout(f"Girdiğin cihazlar ayda <b>{exp_tl.sum():,.0f} TL</b> ediyor, sayaçta ise yalnızca <b>{other:,.0f} TL</b> kalıyor. "
+                          f"Hepsi <b>%{other / exp_tl.sum() * 100:.0f}</b> oranında küçültüldü; bu yüzden bir cihazı büyütmek "
+                          "diğerlerini küçültür, toplam değişmez.")
+        st.altair_chart(charts.extras_bars(exp_tl, ext_tl), width="stretch")
     st.stop()
 
 theme.bill_strip(bill)

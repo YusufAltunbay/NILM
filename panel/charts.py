@@ -404,3 +404,29 @@ def share_donut(tl: pd.Series, center_label: str = "TL / ay"):
     small = alt.Chart(pd.DataFrame({"t": [center_label]})).mark_text(fontSize=13, color=theme.MUTED, font=FONT, align="center",
         baseline="middle").encode(text="t:N", x=alt.value(w / 2), y=alt.value(h / 2 + 24))
     return _style(alt.layer(arc, big, small).properties(width=w, height=h))
+
+
+def extras_bars(expected_tl: pd.Series, alloc_tl: pd.Series):
+    """'Diğer' dilimi yakından: her ek cihaz için girdiğin değerlerden beklenen tutar (açık çubuk) ve faturaya
+    yansıyan tutar (dolu çubuk). Tanımsız diğer yalnızca yansıyan olarak çizilir. index: cihaz (ham ad), değer: TL."""
+    order = list(alloc_tl.index)
+    names, colors = theme.palette(order)
+    SER = ["Girdiğin değerlerle", "Faturaya yansıyan"]
+    rows = []
+    for a in order:
+        if a in expected_tl.index:
+            rows.append(dict(Cihaz=theme.tr(a), Seri=SER[0], TL=round(float(expected_tl[a]), 2)))
+        rows.append(dict(Cihaz=theme.tr(a), Seri=SER[1], TL=round(float(alloc_tl[a]), 2)))
+    d = pd.DataFrame(rows)
+    base = alt.Chart(d).encode(
+        y=alt.Y("Cihaz:N", sort=names, title=None, axis=alt.Axis(labelFontSize=13, labelColor=theme.INK, labelLimit=170, ticks=False, domain=False)),
+        yOffset=alt.YOffset("Seri:N", sort=SER),
+        x=alt.X("TL:Q", title="TL / ay", axis=alt.Axis(format=",.0f", tickCount=5)))
+    bar = base.mark_bar(cornerRadiusTopRight=4, cornerRadiusBottomRight=4, strokeWidth=2).encode(
+        color=alt.Color("Cihaz:N", scale=alt.Scale(domain=names, range=colors), legend=None),
+        stroke=alt.Stroke("Cihaz:N", scale=alt.Scale(domain=names, range=colors), legend=None),
+        fillOpacity=alt.FillOpacity("Seri:N", scale=alt.Scale(domain=SER, range=[0.22, 1.0]), legend=None),
+        tooltip=[alt.Tooltip("Cihaz:N"), alt.Tooltip("Seri:N"), alt.Tooltip("TL:Q", format=",.2f", title="Tutar (TL)")])
+    txt = base.mark_text(align="left", dx=6, fontSize=12, font=FONT, color=theme.INK, fontWeight=500).encode(
+        tooltip=alt.value(None), text=alt.Text("TL:Q", format=",.0f"))
+    return _style((bar + txt).properties(height=max(160, 46 * len(order))))

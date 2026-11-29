@@ -7,7 +7,7 @@ sys.path.insert(0, str(HERE.parent))
 
 import streamlit as st
 
-from panel import auth, theme
+from panel import auth, data, theme
 
 st.set_page_config(page_title="NILM paneli", page_icon=":material/bolt:", layout="wide")
 theme.inject()
@@ -21,6 +21,7 @@ if user is None:
     st.navigation([st.Page(auth.login_page, title="Giriş", url_path="giris")], position="hidden").run()
     st.stop()
 st.session_state.pop("logged_out", None)
+data.warm()
 guest = user.get("house") is None   # misafir: sunum ve değerlendirme için tüm evler ve sayfalar
 
 pages = [

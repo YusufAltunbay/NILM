@@ -24,8 +24,14 @@ def _conn(db=None):
     c = sqlite3.connect(path)
     c.execute("CREATE TABLE IF NOT EXISTS users(username TEXT PRIMARY KEY, salt TEXT NOT NULL, pw TEXT NOT NULL, house INTEGER NOT NULL)")
     c.execute("CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, username TEXT, created REAL NOT NULL)")
-    if "bill" not in [r[1] for r in c.execute("PRAGMA table_info(users)")]:  # eski veritabanı: sütunu ekle
+    scols = [r[1] for r in c.execute("PRAGMA table_info(sessions)")]
+    if "prefs" not in scols:  # misafirin faturası ve ek cihazları (F5'te kaybolmasın)
+        c.execute("ALTER TABLE sessions ADD COLUMN prefs TEXT")
+    cols = [r[1] for r in c.execute("PRAGMA table_info(users)")]
+    if "bill" not in cols:  # eski veritabanı: sütunu ekle
         c.execute("ALTER TABLE users ADD COLUMN bill REAL")
+    if "extras" not in cols:  # 'Evimdeki diğer cihazlar' seçimleri (JSON)
+        c.execute("ALTER TABLE users ADD COLUMN extras TEXT")
     return c
 
 
@@ -68,6 +74,43 @@ def set_bill(username: str, bill: float | None, db=None):
         c.execute("UPDATE users SET bill=? WHERE username=?", (float(bill) if bill else None, username.strip().lower()))
 
 
+def get_extras(username: str, db=None):
+    """Kullanıcının kayıtlı ek cihazları {ad: (W, günde saat)} ya da None (hiç kaydetmemiş)."""
+    import json
+    with _conn(db) as c:
+        row = c.execute("SELECT extras FROM users WHERE username=?", (username.strip().lower(),)).fetchone()
+    if not row or row[0] is None:
+        return None
+    return {k: (float(v[0]), float(v[1])) for k, v in json.loads(row[0]).items()}
+
+
+def set_extras(username: str, extras: dict, db=None):
+    import json
+    with _conn(db) as c:
+        c.execute("UPDATE users SET extras=? WHERE username=?",
+                  (json.dumps({k: [float(w), float(h)] for k, (w, h) in extras.items()}, ensure_ascii=False), username.strip().lower()))
+
+
+def get_prefs(tok: str, db=None) -> dict:
+    """Misafir oturumuna bağlı tercihler: {'bill': .., 'extras': {..}}."""
+    import json
+    if not tok:
+        return {}
+    with _conn(db) as c:
+        row = c.execute("SELECT prefs FROM sessions WHERE token=?", (tok,)).fetchone()
+    return json.loads(row[0]) if row and row[0] else {}
+
+
+def set_prefs(tok: str, db=None, **kw):
+    import json
+    if not tok:
+        return
+    p = get_prefs(tok, db)
+    p.update(kw)
+    with _conn(db) as c:
+        c.execute("UPDATE sessions SET prefs=? WHERE token=?", (json.dumps(p, ensure_ascii=False), tok))
+
+
 COOKIE = "nilm_s"
 SESSION_DAYS = 30
 
@@ -76,7 +119,7 @@ def new_session(username: str | None, db=None) -> str:
     """Tarayıcıda çerez olarak saklanan oturum anahtarı (F5'te giriş korunur). username None: misafir."""
     tok = secrets.token_urlsafe(24)
     with _conn(db) as c:
-        c.execute("INSERT INTO sessions VALUES (?,?,?)", (tok, username, time.time()))
+        c.execute("INSERT INTO sessions(token, username, created) VALUES (?,?,?)", (tok, username, time.time()))
     return tok
 
 
@@ -133,7 +176,7 @@ def logout():
     tok = st.session_state.pop("token", None)
     if tok:
         end_session(tok)
-    for k in ("user", "my_bill"):
+    for k in ("user", "my_bill", "my_extras"):
         st.session_state.pop(k, None)
     st.session_state["clear_cookie"] = True
     st.session_state["logged_out"] = True   # çerez silinene kadar eski çerezle geri girmesin

@@ -72,19 +72,41 @@ def demoji(appliance: str) -> str:
     return f"{EMOJI.get(appliance, chr(0x2B1C))} {tr(appliance)}"
 
 
+# Kullanıcının eklediği cihazlar ("Evimdeki diğer cihazlar"): ad -> renk, eklenme sırasıyla.
+EXTRA_COLORS = ["#A3E635", "#38BDF8", "#E8B36B", "#C084FC", "#F87171", "#86EFAC", "#93C5FD", "#FDBA74"]
+UNDEFINED_KEY = "undefined"
+_EXTRA: dict = {}
+
+
+def register_extras(names):
+    """Ek cihazlara sabit renk verir; 'tanımsız diğer' her zaman en sonda ve gri."""
+    _EXTRA.clear()
+    for i, n in enumerate(names):
+        _EXTRA[n] = EXTRA_COLORS[i % len(EXTRA_COLORS)]
+    _EXTRA[UNDEFINED_KEY] = APPLIANCES["other"][1]
+
+
 def tr(appliance: str) -> str:
-    return APPLIANCES.get(appliance, (appliance.capitalize(), ""))[0]
+    if appliance == UNDEFINED_KEY:
+        return "Tanımsız diğer"
+    return APPLIANCES.get(appliance, (appliance[:1].upper() + appliance[1:], ""))[0]
 
 
 def ordered(appliances):
-    """Bilinen cihazlar tanımlı sırayla, yeni gelenler (veride olup burada tanımsız) alfabetik sırayla sonda."""
+    """Bilinen cihazlar tanımlı sırayla, sonra kullanıcının ek cihazları, sonra 'Diğer'; veride olup
+    hiçbir yerde tanımsız olanlar alfabetik sırayla en sonda."""
     present = set(appliances)
-    return [a for a in APPLIANCES if a in present] + sorted(a for a in present if a not in APPLIANCES)
+    known = [a for a in APPLIANCES if a in present and a != "other"]
+    extra = [a for a in _EXTRA if a in present]
+    tail = ["other"] if "other" in present else []
+    return known + extra + tail + sorted(a for a in present if a not in APPLIANCES and a not in _EXTRA)
 
 
 def color(appliance: str) -> str:
     if appliance in APPLIANCES:
         return APPLIANCES[appliance][1]
+    if appliance in _EXTRA:
+        return _EXTRA[appliance]
     return _FALLBACK[zlib.crc32(appliance.encode()) % len(_FALLBACK)]
 
 
@@ -119,9 +141,8 @@ def _css() -> str:
 {_FONTS}
 .stApp, [data-testid="stSidebar"] {{ font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; }}
 .stApp h1, .stApp h2, .stApp h3, .nilm-title, .num, .sec, .card .big, .sidecard .v, .card .rk {{ font-family: {DISPLAY} !important; }}
-.stApp {{ background: radial-gradient(1100px 520px at 80% -120px, rgba(18,181,166,{GLOW1}), rgba(18,181,166,0) 70%), radial-gradient(900px 600px at -10% 110%, rgba(47,128,237,{GLOW2}), rgba(47,128,237,0) 70%), {BG} !important; }}
-.stApp::before {{ content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: .5;
-        background-image: radial-gradient({DOTS} 1px, transparent 1px); background-size: 22px 22px; }}
+/* zemin: ışık lekeleri + ince nokta deseni (ayrı katman değil; tam ekran grafikler kenar çubuğunun altında kalmasın) */
+.stApp {{ background: radial-gradient(1100px 520px at 80% -120px, rgba(18,181,166,{GLOW1}), rgba(18,181,166,0) 70%), radial-gradient(900px 600px at -10% 110%, rgba(47,128,237,{GLOW2}), rgba(47,128,237,0) 70%), radial-gradient({DOTS} 1px, transparent 1px) 0 0 / 22px 22px, {BG} !important; background-attachment: fixed !important; }}
 .block-container {{ padding-top: 2.4rem; padding-bottom: 3rem; max-width: 1200px; }}
 header[data-testid="stHeader"] {{ background: transparent; }}
 .stDeployButton, [data-testid="stAppDeployButton"], [data-testid="stToolbarActions"], [data-testid="stMainMenu"], #MainMenu, footer {{ display: none !important; }}
@@ -163,7 +184,7 @@ table.ledger {{ width: 100%; border-collapse: collapse; background: {SURFACE}; b
 .demo-note {{ background: #2A2411; color: #FFD58A; font-size: .84rem; line-height: 1.45; padding: 9px 12px; border-radius: 6px; margin: 0 0 1rem 0; }}
 
 [data-testid="stVegaLiteChart"], [data-testid="stArrowVegaLiteChart"] {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: 8px; padding: 14px 10px 6px 10px; overflow: hidden; }}
-[data-testid="stDataFrame"] {{ border: 1px solid {LINE}; border-radius: 8px; overflow: hidden; }}
+[data-testid="stDataFrame"] {{ border-radius: 8px; }}  /* overflow: hidden YOK: araç çubuğu ve tam ekrandan çıkış düğmesi kesilirdi */
 img[data-testid="stSidebarLogo"] {{ height: 54px !important; width: auto !important; max-width: 100% !important; }}
 [data-testid="stSidebarHeader"] {{ height: auto !important; padding: 1.4rem 1rem .6rem 1.1rem !important; }}
 .callout {{ border-left: 3px solid #12B5A6; background: {SURFACE}; padding: 12px 18px; color: {SOFT}; margin: .9rem 0 .2rem 0; max-width: 84ch; line-height: 1.55; }}
@@ -232,7 +253,7 @@ img[data-testid="stSidebarLogo"] {{ height: 54px !important; width: auto !import
 [data-testid="stMain"] [data-testid="stButtonGroup"] button {{ border-radius: 10px !important; }}
 [data-testid="stMain"] [data-testid="stButtonGroup"] button[kind$="Active"] {{ background: rgba(18,181,166,.20) !important; border-color: #12B5A6 !important; color: {ACC} !important; }}
 [data-testid="stMain"] [data-baseweb="input"], [data-testid="stMain"] [data-testid="stNumberInputContainer"], [data-testid="stMain"] [data-baseweb="select"] > div {{ border-radius: 10px !important; }}
-[data-testid="stMain"] .block-container {{ position: relative; z-index: 1; }}
+
 /* ---- giriş animasyonları: sayfa açılınca bir kez, kısa ---- */
 @keyframes nl-rise {{ from {{ opacity: 0; transform: translateY(10px); }} to {{ opacity: 1; transform: none; }} }}
 @keyframes nl-fade {{ from {{ opacity: 0; }} to {{ opacity: 1; }} }}
@@ -247,6 +268,32 @@ img[data-testid="stSidebarLogo"] {{ height: 54px !important; width: auto !import
 [data-testid="stVegaLiteChart"], [data-testid="stArrowVegaLiteChart"] {{ animation: nl-fade .5s ease both; }}
 .callout {{ animation: nl-rise .45s cubic-bezier(.2,.8,.2,1) .1s both; }}
 [data-testid="InputInstructions"] {{ display: none !important; }}
+
+/* ---- Evimdeki diğer cihazlar: satır kartları ---- */
+.xhead {{ display: grid; grid-template-columns: 1.5fr .95fr 1.9fr 1.5fr .3fr; gap: 12px; padding: 0 18px; margin: .6rem 0 .2rem 0;
+         color: {MUTED}; font-size: .78rem; }}
+[class*="st-key-xrow_"] {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: 16px; padding: 8px 14px 8px 18px !important;
+         box-shadow: {SHADOW}; transition: border-color .2s, transform .2s; animation: nl-rise .4s cubic-bezier(.2,.8,.2,1) both; }}
+[class*="st-key-xrow_"]:hover {{ border-color: rgba(18,181,166,.55); transform: translateY(-1px); }}
+[class*="st-key-xrow_"] [data-testid="stSlider"] {{ padding-top: 6px; }}
+.xname {{ display: grid; grid-template-columns: 12px 1fr; column-gap: 10px; align-items: center; }}
+.xname i {{ width: 12px; height: 12px; border-radius: 4px; grid-row: span 2; }}
+.xname b {{ color: {INK}; font-family: {DISPLAY}; font-size: 1.02rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.xname small {{ color: {MUTED}; font-size: .74rem; }}
+.xpay {{ display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: center; }}
+.xpay .xb {{ grid-row: span 2; height: 8px; border-radius: 6px; background: {GLASS}; overflow: hidden; }}
+.xpay .xb i {{ display: block; height: 100%; border-radius: 6px; transform-origin: left; animation: nl-grow .6s cubic-bezier(.2,.8,.2,1) .1s both; }}
+.xpay b {{ color: {INK}; font-family: {DISPLAY}; font-size: 1.05rem; text-align: right; }}
+.xpay small {{ color: {MUTED}; font-size: .72rem; text-align: right; }}
+.xund {{ display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 12px 18px; margin-top: .3rem;
+        border: 1px dashed {LINE}; border-radius: 16px; color: {MUTED}; }}
+.xund span {{ display: inline-flex; align-items: center; gap: 10px; font-style: italic; color: {SOFT}; }}
+.xund span i {{ width: 12px; height: 12px; border-radius: 4px; background: #A8B3C4; display: inline-block; }}
+.xund small {{ font-size: .78rem; }} .xund b {{ color: {INK}; font-family: {DISPLAY}; font-size: 1.05rem; }}
+@media (max-width: 900px) {{ .xhead {{ display: none; }} }}
+.pg-note {{ color: {MUTED}; font-size: .86rem; margin: -.3rem 0 .9rem 2px; }}
+.pg-note::before {{ content: "i"; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-right: 7px;
+        border-radius: 50%; border: 1px solid {MUTED}; font-size: .68rem; font-weight: 700; font-style: italic; vertical-align: 1px; }}
 /* ---- aydınlık / karanlık düğmesi (sol panel) ---- */
 .nl-mode {{ display: flex; align-items: center; gap: 11px; cursor: pointer; user-select: none; margin: .2rem 0 .6rem 0; padding: 7px 10px;
            border-radius: 14px; border: 1px solid rgba(255,255,255,.10); background: rgba(255,255,255,.04); transition: background .2s, border-color .2s; }}
@@ -466,6 +513,11 @@ def page_header(title: str, sub: str = "", chips=(), demo: bool = False):
                 f'<div class="pg-bars" aria-hidden="true">{bars}</div></div>', unsafe_allow_html=True)
 
 
+def note(text: str):
+    """Sayfa başında tek satırlık sessiz bilgi notu."""
+    st.markdown(f'<div class="pg-note">{html.escape(text)}</div>', unsafe_allow_html=True)
+
+
 def mode_toggle():
     """Sol panelde aydınlık/karanlık düğmesi. Tıklama hareket betiğinde işlenir (sayfa geçiş animasyonuyla)."""
     light = MODE == "light"
@@ -568,7 +620,7 @@ def share_table(tl: pd.Series, kwh: pd.Series):
     rows = ""
     for k, a in enumerate(tl.index):
         share = tl[a] / total * 100
-        rows += (f'<tr class="{"oth" if a == "other" else ""}" style="animation-delay:{.04 * k:.2f}s">'
+        rows += (f'<tr class="{"oth" if a in ("other", UNDEFINED_KEY) else ""}" style="animation-delay:{.04 * k:.2f}s">'
                  f'<td><span class="dot" style="background:{color(a)}"></span>{html.escape(tr(a))}</td>'
                  f'<td><span class="share" style="width:{max(2, int(share * 1.6))}px;background:{color(a)}"></span>%{share:.1f}</td>'
                  f'<td>{kwh[a]:,.1f}</td><td>{tl[a]:,.2f}</td></tr>')

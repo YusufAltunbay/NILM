@@ -196,12 +196,55 @@ def sidebar(pred: pd.DataFrame, demo: bool, houses_only=None):
     return models, int(house), float(price)
 
 
+def _registered(user) -> bool:
+    return bool(user and user.get("name") and user.get("house") is not None)
+
+
 def my_bill() -> float:
-    """Kullanıcının girdiği aylık fatura (TL); 0 = girilmemiş. Hesaba kayıtlıysa oradan başlar."""
+    """Kullanıcının girdiği aylık fatura (TL); 0 = girilmemiş. Hesapta (misafirde oturumda) saklanır."""
     if "my_bill" not in st.session_state:
         from panel import auth
-        st.session_state["my_bill"] = float((auth.current() or {}).get("bill") or 0.0)
+        user = auth.current() or {}
+        b = user.get("bill") if _registered(user) else auth.get_prefs(st.session_state.get("token")).get("bill")
+        st.session_state["my_bill"] = float(b or 0.0)
     return float(st.session_state["my_bill"])
+
+
+def save_bill(b: float):
+    from panel import auth
+    st.session_state["my_bill"] = float(b)
+    user = auth.current() or {}
+    if _registered(user):
+        auth.set_bill(user["name"], b)
+        st.session_state["user"]["bill"] = b or None
+    else:
+        auth.set_prefs(st.session_state.get("token"), bill=float(b))
+
+
+def my_extras() -> dict:
+    """'Evimdeki diğer cihazlar': {ad: (W, günde saat)}. Hesapta (misafirde oturumda) saklanır; yoksa başlangıç listesi."""
+    if "my_extras" not in st.session_state:
+        from panel import allocation, auth
+        user = auth.current() or {}
+        if _registered(user):
+            saved = auth.get_extras(user["name"])
+        else:
+            raw = auth.get_prefs(st.session_state.get("token")).get("extras")
+            saved = {k: (float(v[0]), float(v[1])) for k, v in raw.items()} if raw is not None else None
+        st.session_state["my_extras"] = saved if saved is not None else {
+            k[:1].upper() + k[1:]: v for k, v in allocation.DEFAULT_EXTRA_DEVICES.items()}
+    return dict(st.session_state["my_extras"])
+
+
+def save_extras(extras: dict):
+    """Ek cihazları hemen kaydeder (düğmeye basmaya gerek yok; F5'te kaybolmaz)."""
+    from panel import auth
+    st.session_state["my_extras"] = dict(extras)
+    user = auth.current() or {}
+    if _registered(user):
+        auth.set_extras(user["name"], extras)
+    else:
+        auth.set_prefs(st.session_state.get("token"), extras={k: [float(w), float(h)] for k, (w, h) in extras.items()})
 
 
 def my_split(model: str, house: int, price: float):
@@ -216,6 +259,29 @@ def my_split(model: str, house: int, price: float):
         return None
     m = savings.monthly(bill).drop(index="other", errors="ignore")
     return savings.fit_to_bill(m, float(bill["Gerçek (TL)"].sum()), b, price)
+
+
+@st.cache_resource
+def warm():
+    """Sunucu açılınca sık kullanılan tabloları arka planda bir kez hazırlar; ilk sayfa geçişleri hızlanır."""
+    import threading
+
+    def job():
+        try:
+            pred = load()[0]
+            models = tuple(model_order(pred["model"].unique()))
+            for h in sorted(int(x) for x in pred["house"].unique()):
+                for m in models:
+                    _bill(m, h, round(float(config.TL_PER_KWH), 6), True, True)
+                    _bill(m, h, round(float(config.TL_PER_KWH), 6), False, True)
+                for a in sorted(pred["appliance"].unique()):
+                    _minimap(h, a, models)
+                    for hrs in (6.0, 24.0):
+                        _busiest(h, a, models, hrs)
+        except Exception:
+            pass   # ısıtma isteğe bağlı; hata olursa sayfalar zaten kendisi hesaplar
+    threading.Thread(target=job, daemon=True).start()
+    return True
 
 
 def one_model(models, key: str) -> str:
@@ -246,7 +312,9 @@ def wide(pred, house: int, appliance: str, models) -> pd.DataFrame:
 @st.cache_resource(max_entries=16)
 def _minimap(house: int, appliance: str, models: tuple) -> pd.DataFrame:
     w = _wide(house, appliance, models)
-    return w.set_index("timestamp")["Gerçek"].resample("10min").mean().reset_index()
+    span_min = max(1.0, (w["timestamp"].max() - w["timestamp"].min()) / pd.Timedelta(minutes=1))
+    step = max(10, int(np.ceil(span_min / 1200 / 10) * 10))   # en fazla ~1200 nokta: tarayıcıda hızlı çizilir
+    return w.set_index("timestamp")["Gerçek"].resample(f"{step}min").mean().reset_index()
 
 
 def minimap(house, appliance, models):

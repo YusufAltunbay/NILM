@@ -93,9 +93,9 @@ if got:
 theme.section("Dört model", "Basitten karmaşığa; hepsi aynı veriyle eğitildi ve aynı evde ölçüldü.")
 DESC = {
     "Ortalama modeli": ("Hep aynı değeri söyler", "Cihazın eğitimdeki ortalama gücünü her an tahmin eder. Diğerlerinin geçmesi gereken çıta."),
-    "Eşik modeli": ("Kural tabanlı", "Toplam güç belirli bir eşiği aşınca cihazı açık sayar."),
+    "Eşik modeli": ("Kural tabanlı", "Toplam güçteki ani sıçramaları cihazın tipik gücüyle eşleştirip açık/kapalı kararı verir."),
     "seq2point (CNN)": ("Evrişimli sinir ağı", "Toplam gücün bir penceresine bakar, pencerenin ortasındaki anı tahmin eder."),
-    "BERT4NILM (Transformer)": ("Dikkat mekanizması", "Pencerenin tamamındaki ilişkileri birlikte değerlendirir."),
+    "BERT4NILM (Transformer)": ("Dikkat mekanizması", "Pencerenin tamamındaki ilişkileri birlikte değerlendirir; bindirmeli pencerelerin tahminlerini ortalar."),
 }
 r = res[res["dataset"].str.contains(rf"house{house}\(")]
 items = []

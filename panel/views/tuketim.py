@@ -34,16 +34,24 @@ with b2:
 if mode == MINE:
     dev, other = mine
     total = data.my_bill()
-    tl = pd.concat([dev["TL"], pd.Series({"other": other})])
-    kwh = pd.concat([dev["kWh"], pd.Series({"other": other / max(price, 1e-9)})])
     top = dev["TL"].idxmax()
     theme.strip([dict(lab="Aylık faturan", num=f"{total:,.2f}", unit="TL", sub=f"{total / max(price, 1e-9):,.0f} kWh"),
                  dict(lab=f"{len(dev)} cihazın tahmini payı", num=f"{dev['TL'].sum():,.2f}", unit="TL",
                       sub=f"faturanın %{dev['TL'].sum() / total * 100:.0f}'i"),
                  dict(lab="En büyük kalem", num=f"{dev.loc[top, 'TL']:,.2f}", unit="TL", sub=theme.tr(top))])
     theme.callout(f"Faturanın yaklaşık <b>%{dev['TL'].sum() / total * 100:.0f}</b>'i bu {len(dev)} cihazdan, en büyük kalem "
-                  f"<b>{html.escape(theme.tr(top))}</b>. Kalan <b>{other:,.0f} TL</b> aydınlatma, TV, ısıtma gibi diğer cihazlar. "
-                  f"Paylar <b>{html.escape(model)}</b> modelinin örnek evdeki ayrımından tahmin edildi.")
+                  f"<b>{html.escape(theme.tr(top))}</b>. Kalan <b>{other:,.0f} TL</b> diğer cihazlar; aşağıda kendi cihazlarına "
+                  f"paylaştırabilirsin. Paylar <b>{html.escape(model)}</b> modelinin örnek evdeki ayrımından tahmin edildi.")
+
+    # ---- Evimdeki diğer cihazlar: sayaçtaki 'diğer' enerjiyi kullanıcının cihazlarına paylaştırır (allocation.py)
+    theme.section("Evimdeki diğer cihazlar",
+                  f"5 cihaz dışında kalan {other:,.0f} TL'yi seçtiğin cihazlara paylaştırır. Tahmini dağılım (ölçüm değil).")
+    ext_kwh = blocks.extras_editor(other, price)
+
+    tl = pd.concat([dev["TL"], pd.Series({k: v * price for k, v in ext_kwh.items()})])
+    kwh = pd.concat([dev["kWh"], pd.Series(ext_kwh)])
+    tl, kwh = tl[theme.ordered(tl.index)], kwh[theme.ordered(kwh.index)]
+
     theme.section("Dağılım")
     view = st.segmented_control("Görünüm", ["Halka", "Şerit", "Dikey şerit", "Çubuk"], default="Halka", key="view_mine",
                                 label_visibility="collapsed") or "Halka"

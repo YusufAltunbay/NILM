@@ -88,3 +88,15 @@ def test_extras_order_and_colors():
     assert got == ["fridge", "kettle", "Klima", "Aydınlatma", theme.UNDEFINED_KEY, "other"]
     assert theme.color("Klima") == theme.EXTRA_COLORS[0] and theme.tr(theme.UNDEFINED_KEY) == "Tanımsız diğer"
     theme.register_extras([])
+
+
+def test_extras_bars_expected_and_allocated():
+    from panel import charts, theme
+    theme.register_extras(["Klima", "Aydınlatma"])
+    exp = pd.Series({"Klima": 300.0, "Aydınlatma": 100.0})
+    alloc = pd.Series({"Klima": 120.0, "Aydınlatma": 40.0, theme.UNDEFINED_KEY: 0.0})
+    d = charts.extras_bars(exp, alloc).to_dict()["datasets"]
+    rows = next(iter(d.values()))
+    assert len(rows) == 5   # 2 cihaz x (beklenen + yansıyan) + tanımsız diğer yalnızca yansıyan
+    assert {r["Seri"] for r in rows if r["Cihaz"] == "Tanımsız diğer"} == {"Faturaya yansıyan"}
+    theme.register_extras([])
